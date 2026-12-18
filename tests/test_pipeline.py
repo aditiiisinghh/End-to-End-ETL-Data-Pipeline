@@ -116,3 +116,13 @@ def test_mixed_iso_dates_and_timestamps_are_valid():
     ], columns=['order_id', 'date', 'product', 'quantity', 'unit_price'])
     assert quality_report(frame)['valid']
     assert transform(frame)['date'].tolist() == ['2025-01-01', '2025-01-02']
+
+
+def test_mixed_timezone_offsets_preserve_source_dates():
+    frame = pd.DataFrame([
+        ['A', '2025-01-01T23:30:00-05:00', 'Milk', 1, 2],
+        ['B', '2025-01-02T00:30:00+05:30', 'Bread', 2, 3],
+        ['C', '2025-01-03', 'Eggs', 1, 4],
+    ], columns=['order_id', 'date', 'product', 'quantity', 'unit_price'])
+    assert quality_report(frame)['valid']
+    assert transform(frame)['date'].tolist() == ['2025-01-01', '2025-01-02', '2025-01-03']

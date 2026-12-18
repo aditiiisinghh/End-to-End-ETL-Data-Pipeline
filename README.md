@@ -22,6 +22,7 @@ python pipeline.py --source data/orders.csv --validate-only
 ```
 
 Quantities, prices and computed revenue must be finite and nonnegative.
+Dates are stored as the calendar day in each source timestamp's own offset, including when a batch contains mixed offsets.
 
 To diagnose invalid records, request a new JSON report alongside validation.
 Record numbers start at 1 after the CSV header and refer to logical records.

@@ -14,6 +14,24 @@ COLUMNS = ['order_id', 'date', 'product', 'quantity', 'unit_price']
 def extract(path):
     return pd.read_csv(path, dtype={'order_id': 'string', 'product': 'string'})
 
+def parse_order_dates(values):
+    """Use the calendar date in each source timestamp's own offset."""
+    try:
+        parsed = pd.to_datetime(values, format='mixed', errors='coerce')
+        if isinstance(parsed.dtype, pd.DatetimeTZDtype):
+            return parsed.dt.tz_localize(None)
+        if pd.api.types.is_datetime64_any_dtype(parsed.dtype):
+            return parsed
+    except ValueError:
+        pass  # Mixed offsets require parsing each value independently.
+
+    def local_timestamp(value):
+        timestamp = pd.to_datetime(value, format='mixed', errors='coerce')
+        if pd.isna(timestamp):
+            return pd.NaT
+        return timestamp.tz_localize(None) if timestamp.tzinfo else timestamp
+    return pd.to_datetime(values.map(local_timestamp), errors='coerce')
+
 def normalize(frame):
     missing = set(COLUMNS) - set(frame.columns)
     if missing:
@@ -21,7 +39,7 @@ def normalize(frame):
     data = frame[COLUMNS].copy()
     for col in ['order_id', 'product']:
         data[col] = data[col].astype('string').str.strip()
-    data['date'] = pd.to_datetime(data['date'], format='mixed', errors='coerce').dt.strftime('%Y-%m-%d')
+    data['date'] = parse_order_dates(data['date']).dt.strftime('%Y-%m-%d')
     for col in ['quantity', 'unit_price']:
         data[col] = pd.to_numeric(data[col], errors='coerce').astype(float)
     return data
