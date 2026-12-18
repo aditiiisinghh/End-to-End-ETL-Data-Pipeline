@@ -23,6 +23,15 @@ python pipeline.py --source data/orders.csv --validate-only
 
 Quantities, prices and computed revenue must be finite and nonnegative.
 
+To diagnose invalid records, request a new JSON report alongside validation.
+Record numbers start at 1 after the CSV header and refer to logical records.
+The report lists reason codes without source values. Existing report files are
+never overwritten. Invalid batches do not load into the database.
+
+```sh
+python pipeline.py --source data/orders.csv --validate-only --quality-report quality.json
+```
+
 ## Architecture
 
 pipeline.py implements extraction, transformation, validation and transactional loading. data/ contains sample input. tests/ verifies validation and repeatable loads.

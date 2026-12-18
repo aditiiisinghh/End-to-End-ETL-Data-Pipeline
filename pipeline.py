@@ -1,9 +1,11 @@
 """CSV to SQLite batch pipeline with validation and idempotent upserts."""
 import argparse
+import json
 import logging
 import math
 import sqlite3
 from pathlib import Path
+
 import pandas as pd
 
 log = logging.getLogger(__name__)
@@ -12,7 +14,7 @@ COLUMNS = ['order_id', 'date', 'product', 'quantity', 'unit_price']
 def extract(path):
     return pd.read_csv(path, dtype={'order_id': 'string', 'product': 'string'})
 
-def transform(frame):
+def normalize(frame):
     missing = set(COLUMNS) - set(frame.columns)
     if missing:
         raise ValueError(f'Missing columns: {sorted(missing)}')
@@ -22,6 +24,45 @@ def transform(frame):
     data['date'] = pd.to_datetime(data['date'], errors='coerce').dt.strftime('%Y-%m-%d')
     for col in ['quantity', 'unit_price']:
         data[col] = pd.to_numeric(data[col], errors='coerce').astype(float)
+    return data
+
+
+def quality_report(frame):
+    """Describe invalid logical records without including their source values."""
+    try:
+        data = normalize(frame)
+    except ValueError as exc:
+        return {'valid': False, 'records': len(frame), 'schema_errors': [str(exc)], 'invalid_records': []}
+    duplicates = data['order_id'].duplicated(keep=False)
+    invalid = []
+    for number, row in enumerate(data.itertuples(index=False), 1):
+        reasons = []
+        for field in ('order_id', 'product'):
+            value = getattr(row, field)
+            if pd.isna(value) or value == '':
+                reasons.append(f'missing_{field}')
+        if not pd.isna(row.order_id) and row.order_id != '' and duplicates.iloc[number - 1]:
+            reasons.append('duplicate_order_id')
+        if pd.isna(row.date):
+            reasons.append('invalid_date')
+        for field in ('quantity', 'unit_price'):
+            value = getattr(row, field)
+            if not math.isfinite(value):
+                reasons.append(f'invalid_{field}')
+            elif value < 0:
+                reasons.append(f'negative_{field}')
+        if (
+            all(math.isfinite(v) and v >= 0 for v in (row.quantity, row.unit_price))
+            and not math.isfinite(row.quantity * row.unit_price)
+        ):
+            reasons.append('revenue_out_of_range')
+        if reasons:
+            invalid.append({'record': number, 'reasons': reasons})
+    return {'valid': not invalid, 'records': len(data), 'schema_errors': [], 'invalid_records': invalid}
+
+
+def transform(frame):
+    data = normalize(frame)
     if data.isna().any().any() or (data[['order_id', 'product']] == '').any().any():
         raise ValueError('Missing or invalid fields')
     if data.order_id.duplicated().any():
@@ -54,14 +95,27 @@ def main():
     parser.add_argument('--source', default='data/orders.csv')
     parser.add_argument('--database', default='orders.sqlite')
     parser.add_argument('--validate-only', action='store_true', help='Validate the source without opening or modifying the database')
+    parser.add_argument('--quality-report', type=Path, help='Write a new JSON validation report before loading')
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
     try:
+        if args.quality_report:
+            frame = extract(args.source)
+            report = quality_report(frame)
+            with args.quality_report.open('x', encoding='utf-8') as output:
+                json.dump(report, output, indent=2)
+                output.write('\n')
+            if not report['valid']:
+                raise ValueError('Validation failed; see quality report')
         if args.validate_only:
-            data = transform(extract(args.source))
+            data = transform(frame if args.quality_report else extract(args.source))
             log.info('Validated %s orders; database unchanged', len(data))
         else:
-            run(args.source, args.database)
+            if args.quality_report:
+                count = load(transform(frame), args.database)
+                log.info('Loaded %s orders into %s', count, args.database)
+            else:
+                run(args.source, args.database)
     except (ValueError, OSError, sqlite3.Error, pd.errors.ParserError):
         log.exception('Pipeline failed')
         return 1
