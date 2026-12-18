@@ -107,3 +107,12 @@ def test_valid_report_allows_load(tmp_path):
     }
     with sqlite3.connect(database) as connection:
         assert connection.execute('SELECT COUNT(*) FROM orders').fetchone() == (3,)
+
+
+def test_mixed_iso_dates_and_timestamps_are_valid():
+    frame = pd.DataFrame([
+        ['A', '2025-01-01', 'Milk', 1, 2],
+        ['B', '2025-01-02T12:30:00', 'Bread', 2, 3],
+    ], columns=['order_id', 'date', 'product', 'quantity', 'unit_price'])
+    assert quality_report(frame)['valid']
+    assert transform(frame)['date'].tolist() == ['2025-01-01', '2025-01-02']

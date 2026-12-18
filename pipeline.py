@@ -21,7 +21,7 @@ def normalize(frame):
     data = frame[COLUMNS].copy()
     for col in ['order_id', 'product']:
         data[col] = data[col].astype('string').str.strip()
-    data['date'] = pd.to_datetime(data['date'], errors='coerce').dt.strftime('%Y-%m-%d')
+    data['date'] = pd.to_datetime(data['date'], format='mixed', errors='coerce').dt.strftime('%Y-%m-%d')
     for col in ['quantity', 'unit_price']:
         data[col] = pd.to_numeric(data[col], errors='coerce').astype(float)
     return data
