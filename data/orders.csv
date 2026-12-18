@@ -1,0 +1,4 @@
+order_id,date,product,quantity,unit_price
+A001,2025-01-05,Notebook,2,50
+A002,2025-01-06,Pen,5,10
+A003,2025-01-07,Folder,3,35
