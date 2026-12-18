@@ -15,6 +15,14 @@ python pipeline.py --source data/orders.csv --database orders.sqlite
 
 The sample orders are synthetic and released under MIT. Order IDs are unique within a batch. Re-running a batch updates matching IDs. Invalid batches fail before loading.
 
+To check a file without opening or changing the database, run the following command. Invalid input exits with status 1, so this also works in scheduled jobs.
+
+```sh
+python pipeline.py --source data/orders.csv --validate-only
+```
+
+Quantities, prices and computed revenue must be finite and nonnegative.
+
 ## Architecture
 
 pipeline.py implements extraction, transformation, validation and transactional loading. data/ contains sample input. tests/ verifies validation and repeatable loads.
